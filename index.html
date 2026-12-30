@@ -1,0 +1,157 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pulpit Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#161614;--panel:#22211e;--line:#3d3a33;--ink:#ece6d8;--dim:#a39c8b;--gold:#b9995a;--air:#8f3b32}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font:14px "Atkinson Hyperlegible",system-ui,sans-serif}
+header{display:flex;gap:14px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--gold)}
+h1{margin:0;font:700 24px Fraunces,Georgia,serif}#status{flex:1;color:var(--gold)}meter{width:90px}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button:hover,.tabs .sel{border-color:var(--gold)}
+#mic{background:var(--gold);color:#161614;font-weight:700;border-radius:30px;padding:9px 22px}#mic.on{background:var(--air);color:#fff}#go{background:var(--air);font-weight:700}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:12px 16px}
+.left,aside{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0}
+.mons{display:grid;grid-template-columns:2fr 3fr;gap:12px;align-items:end}h2{margin:0 0 4px;font:500 15px Fraunces,Georgia,serif;color:var(--dim)}
+.scr{container-type:inline-size;aspect-ratio:16/9;max-height:50vh;width:100%;background:#0b0b0a;border:2px solid var(--line);border-radius:10px;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:0 5%;overflow:hidden;font-family:Fraunces,Georgia,serif;white-space:pre-wrap}
+.scr div{font-size:5cqw;line-height:1.3}.scr small{color:var(--gold);font-size:3.5cqw;margin-top:2%}#live.on{border-color:var(--air);box-shadow:0 0 28px #8f3b3288}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#heard{flex:1;min-height:30px;overflow:auto;background:var(--panel);border-left:3px solid var(--gold);padding:8px 12px;font:17px Fraunces,Georgia,serif}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.pane{flex:1;min-height:0;overflow:auto;display:none;flex-direction:column;gap:8px}.pane.sel{display:flex}.pane>*{flex:none}
+.list{display:flex;flex-direction:column;gap:4px}.list button{text-align:left}textarea{resize:vertical}
+@media(max-width:800px){body{overflow:auto}main{display:block}.mons{grid-template-columns:1fr}}
+</style>
+<header><h1>Pulpit Live</h1><span id="status">Press “Start listening” when the sermon begins.</span><meter id="level" min="0" max="1" value="0" title="Microphone level"></meter><button id="mic">Start listening</button></header>
+<main><div class="left">
+<div class="mons"><div><h2>Preview</h2><div id="pre" class="scr"><div></div><small></small></div></div><div><h2>Live</h2><div id="live" class="scr"><div></div><small></small></div></div></div>
+<div class="row"><button id="go">Go live (Space)</button><button id="prev">Previous</button><button id="next">Next</button><button id="clear">Clear (Esc)</button><label><input type="checkbox" id="auto" checked> Go live automatically</label></div>
+<div class="row"><select id="ver" aria-label="Bible version"></select><select id="mode" aria-label="Screen layout"><option value="full">Full screen</option><option value="low">Lower third</option><option value="key">Lower third on green (OBS)</option></select><select id="theme" aria-label="Screen colour"><option value="#24231f">Graphite</option><option value="#3b2025">Oxblood</option><option value="#1e2b3a">Ink blue</option><option value="#000000">Black</option></select><select id="to" aria-label="Project to"><option value="">Movable window</option></select><button id="find">Find screens</button><button id="open">Open screen</button></div>
+<div id="heard">Waiting for the preacher.</div></div>
+<aside><div class="tabs"><button data-p="p1" class="sel">Verse</button><button data-p="p2">Message</button><button data-p="p3">Lists</button><button data-p="p4">Setup</button></div>
+<div id="p1" class="pane sel"><select id="bk" aria-label="Book"></select><div class="row"><select id="ch" aria-label="Chapter"></select><select id="vs" aria-label="Verse"></select><button id="pick">Show</button><button id="save">Add to service list</button></div><input id="box" placeholder="Or type John 3:16, then Enter"><h2>Possible quotes</h2><div id="sug" class="list"></div></div>
+<div id="p2" class="pane"><input id="mt" placeholder="Heading, e.g. Announcement"><textarea id="mb" rows="5" placeholder="Announcement, note or song. Leave a blank line between slides."></textarea><div class="row"><button id="mpre">Preview</button><button id="mlive">Go live</button><button id="msave">Save</button></div><div id="msgs" class="list"></div></div>
+<div id="p3" class="pane"><h2>Service list</h2><div id="plan" class="list"></div><button id="wipe">Empty the service list</button><h2>Shown today</h2><div id="hist" class="list"></div></div>
+<div id="p4" class="pane"><label><input type="checkbox" id="offline"> Listen without internet (needs a recent Chrome)</label><input id="church" placeholder="Church name on the screen"><p>Another Bible version you have permission to use (.txt):</p><input type="file" id="file" accept=".txt"></div></aside></main>
+<script src="kjv.js"></script><script src="bsb.js"></script><script src="asv.js"></script><script src="ylt.js"></script><script src="bbe.js"></script><script>
+
+const NAMES="Genesis,Exodus,Leviticus,Numbers,Deuteronomy,Joshua,Judges,Ruth,1 Samuel,2 Samuel,1 Kings,2 Kings,1 Chronicles,2 Chronicles,Ezra,Nehemiah,Esther,Job,Psalms,Proverbs,Ecclesiastes,Song of Solomon,Isaiah,Jeremiah,Lamentations,Ezekiel,Daniel,Hosea,Joel,Amos,Obadiah,Jonah,Micah,Nahum,Habakkuk,Zephaniah,Haggai,Zechariah,Malachi,Matthew,Mark,Luke,John,Acts,Romans,1 Corinthians,2 Corinthians,Galatians,Ephesians,Philippians,Colossians,1 Thessalonians,2 Thessalonians,1 Timothy,2 Timothy,Titus,Philemon,Hebrews,James,1 Peter,2 Peter,1 John,2 John,3 John,Jude,Revelation".split(",");
+const ALIAS={};NAMES.forEach((n,i)=>ALIAS[n.toLowerCase()]=i);
+Object.assign(ALIAS,{psalm:18,revelations:65,"song of songs":21,proverb:19});
+const BOOKS=Object.keys(ALIAS).sort((a,b)=>b.length-a.length).join("|");
+const U="zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
+const T={twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function normalize(s){
+ s=s.toLowerCase().replace(/\b(first|1st)\s+(?=[skctpj])/g,"1 ").replace(/\b(second|2nd)\s+(?=[skctpj])/g,"2 ").replace(/\b(third|3rd)\s+(?=john)/g,"3 ").replace(/[-,.]/g," ");
+ const out=[];let n=null,last="";
+ const flush=()=>{if(n!==null)out.push(n);n=null;last=""};
+ for(const w of s.split(/\s+/).filter(Boolean)){
+  const u=U.indexOf(w);
+  if(w==="hundred"&&n!==null&&n<10){n*=100;last="h"}
+  else if(w==="and"&&last==="h"){}
+  else if(T[w]){if(last==="h"){n+=T[w]}else{flush();n=T[w]}last="t"}
+  else if(u>=0){if(last==="h"||(last==="t"&&u>0&&u<10)){n+=u}else{flush();n=u}last="u"}
+  else{flush();out.push(w)}
+ }
+ flush();return out.join(" ");
+}
+function findRef(text){
+ const re=new RegExp("\\b("+BOOKS+")\\b(?: chapter)? (\\d+)(?:(?: |:|and|from|verses?)+(\\d+))?","g");
+ let m,best=null;const s=normalize(text);
+ while((m=re.exec(s))){
+  const b=ALIAS[m[1]],ch=KJV[b];let c=+m[2],v=m[3]?+m[3]:null;
+  if(c>ch.length){const d=m[2];for(let k=d.length-1;k>0;k--){const a=+d.slice(0,k),z=+d.slice(k);if(a<=ch.length&&z&&ch[a-1]&&z<=ch[a-1].length){c=a;v=z;break}}}
+  if(!ch[c-1])continue;
+  if(v===null){if(!/chapter|psalm/.test(m[0]))continue;v=1}
+  if(v>=1&&v<=ch[c-1].length)best={b,c,v};
+ }
+ return best;
+}
+
+const $=id=>document.getElementById(id);let cur=null,nxt=null,win=null,rec,on=false,done="";
+const ref=r=>r.msg?r.title||"Notice":`${NAMES[r.b]} ${r.c}:${r.v}`+(r.e>r.v?"-"+r.e:"");
+const VERS={KJV,BSB,ASV,YLT,BBE};let ver="KJV";
+const txt=r=>r.msg?r.text:(VERS[ver][r.b]?.[r.c-1]||[]).slice(r.v-1,r.e||r.v).join(" ")||"(This verse is not in "+ver+")";
+const label=r=>r.msg?r.title:ref(r)+" ("+ver+")";
+function fill(el,r){el.children[0].textContent=r?txt(r):"";el.children[1].textContent=r?label(r):"";el.children[0].style.fontSize=r&&txt(r).length>260?"3.6cqw":""}
+function screen(){if(!win||win.closed)return;const d=win.document,m=$("mode").value,c=d.getElementById("c"),low=m!=="full",col=$("theme").value;
+ d.body.style.background=m==="key"?"#00b140":m==="low"?"#000":`radial-gradient(circle at 50% 40%,${col},#000)`;
+ c.style.cssText=low?`position:fixed;left:4vw;right:4vw;bottom:5vh;padding:3vh 3vw;background:${col};border-left:1vw solid #cdb06f;border-radius:0 1.4vw 1.4vw 0`:"position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 7vw;text-align:center";
+ c.style.visibility=cur?"visible":"hidden";d.getElementById("t").textContent=cur?txt(cur):"";d.getElementById("r").textContent=cur?label(cur)+($("church").value?"  |  "+$("church").value:""):"";
+ d.getElementById("t").style.fontSize=(low?3:cur&&txt(cur).length>260?3.4:4.6)+"vw"}
+function paint(){fill($("pre"),nxt);fill($("live"),cur);$("live").classList.toggle("on",!!cur);screen()}
+function btn(r){const b=document.createElement("button");b.textContent=ref(r);b.onclick=()=>show(r);return b}
+function after(r){if(r.msg)return r.slides?.[r.i+1]?{...r,i:r.i+1,text:r.slides[r.i+1]}:null;const v=(r.e||r.v)+1;return KJV[r.b][r.c-1][v-1]?{b:r.b,c:r.c,v}:null}
+function go(r){if(!r)return;if(!cur||ref(cur)!==ref(r))$("hist").prepend(btn(r));cur=r;nxt=after(r);paint()}
+function show(r){if($("auto").checked)go(r);else{nxt=r;paint()}}
+function step(n){if(!cur)return;if(cur.msg){const i=cur.i+(n>0?1:-1);if(cur.slides?.[i])go({...cur,i,text:cur.slides[i]});return}n=n||1;const v=(n>0?cur.e||cur.v:cur.v)+n;if(KJV[cur.b][cur.c-1][v-1])go({b:cur.b,c:cur.c,v})}
+function withRange(r,s){const m=normalize(s).match(new RegExp("\\b"+r.c+"(?: |:|verses?)+"+r.v+" (?:to|through) (?:verse )?(\\d+)"))||s.match(new RegExp(":"+r.v+"\\s*[-–]\\s*(\\d+)"));
+ const e=m&&+m[1];return e>r.v&&e-r.v<6&&e<=KJV[r.b][r.c-1].length?{...r,e}:r}
+const words=s=>s.toLowerCase().replace(/[^a-z ]/g," ").split(/\s+/).filter(Boolean);
+const INDEX=new Map();
+KJV.forEach((bk,b)=>bk.forEach((ch,c)=>ch.forEach((t,v)=>{const w=words(t);for(let i=0;i+4<=w.length;i++){const k=w.slice(i,i+4).join(" ");let a=INDEX.get(k);if(!a)INDEX.set(k,a=[]);if(a.length<6)a.push(`${b},${c+1},${v+1}`)}})));
+function quotes(said){const w=words(said).slice(-30),sc={};
+ for(let i=0;i+4<=w.length;i++){const a=INDEX.get(w.slice(i,i+4).join(" "));if(a&&a.length<5)a.forEach(k=>sc[k]=(sc[k]||0)+1/a.length)}
+ return Object.entries(sc).filter(x=>x[1]>=1).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k,s])=>{const[b,c,v]=k.split(",").map(Number);return{r:{b,c,v},s}})}
+function hear(s,final){
+ $("heard").textContent=s.slice(-220);
+ let r=findRef(s);
+ if(r){r=withRange(r,s);if(ref(r)!==done){done=ref(r);show(r)}return}
+ const q=quotes(s);
+ // a long, clear quote goes live by itself; weaker matches wait for a click
+ if(q[0]&&q[0].s>=3&&(!q[1]||q[0].s-q[1].s>=1)){if(ref(q[0].r)!==done){done=ref(q[0].r);show(q[0].r)}}
+ if(final&&q.length)$("sug").replaceChildren(...q.map(x=>btn(x.r)));
+ if(final&&/\bnext verse\b/i.test(s.split(" ").slice(-4).join(" ")))step(1);
+}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$("mic").onclick=async()=>{
+ if(!SR){$("status").textContent="Open this page in Google Chrome to use the microphone.";return}
+ if(on){on=false;rec.stop();return}
+ if($("offline").checked){const o={langs:["en-US"],processLocally:true};
+  if(!SR.available){$("status").textContent="This Chrome cannot listen offline. Update Chrome, or untick it in Setup.";return}
+  if(await SR.available(o)!=="available"){$("status").textContent="Downloading the offline voice pack. Stay online.";
+   const ok=await SR.install(o).catch(()=>false);$("status").textContent=ok?"Voice pack ready. Press Start listening again.":"Offline voice is not available on this computer.";return}}
+ on=true;rec=new SR();rec.lang=lang;if($("offline").checked){rec.lang="en-US";rec.processLocally=true}rec.continuous=true;rec.interimResults=true;
+ rec.onresult=e=>{const x=e.results[e.resultIndex];let s="";for(let i=e.resultIndex;i<e.results.length;i++)s+=e.results[i][0].transcript+" ";hear(s,x.isFinal)};
+ rec.onstart=()=>{$("mic").textContent="Stop listening";$("mic").className="on";$("status").textContent="Listening."};
+ rec.onerror=e=>{if(e.error==="no-speech"||e.error==="aborted")return;
+  if(e.error==="language-not-supported"&&lang!=="en-US"){lang="en-US";return}
+  const why={"not-allowed":"Microphone blocked. Click the icon left of the web address and allow it.","service-not-allowed":"This browser blocks speech recognition. Use Google Chrome.","audio-capture":"No microphone found. Plug one in and check Windows sound settings.",network:"Chrome cannot reach its speech service. Check the internet, and use Google Chrome itself."};
+  if(e.error!=="network"){on=false}$("status").textContent=why[e.error]||"Listening failed: "+e.error};
+ rec.onend=()=>{if(on)return setTimeout(()=>{try{rec.start()}catch(x){}},250);$("mic").textContent="Start listening";$("mic").className=""};
+ rec.start();meter();
+};
+let lang="en-NG",metering=false;
+async function meter(){if(metering)return;metering=true;try{const m=await navigator.mediaDevices.getUserMedia({audio:true}),a=new AudioContext(),n=a.createAnalyser(),d=new Uint8Array(n.fftSize);a.createMediaStreamSource(m).connect(n);setInterval(()=>{n.getByteTimeDomainData(d);$("level").value=Math.min(1,Math.max(...d.map(x=>Math.abs(x-128)))/64)},120)}catch(x){metering=false}}
+$("clear").onclick=()=>{cur=null;done="";paint()};$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("mode").onchange=$("theme").onchange=screen;$("go").onclick=()=>go(nxt);$("ver").onchange=e=>{ver=e.target.value;paint()};
+$("open").onclick=()=>{const sc=screens[$("to").value];if(win&&!win.closed)win.close();win=window.open("","screen",sc?`popup,left=${sc.availLeft},top=${sc.availTop},width=${sc.availWidth},height=${sc.availHeight}`:"width=960,height=540");if(!win){$("status").textContent="Allow pop-ups, then press again.";return}
+ win.document.open();win.document.write('<title>Church screen</title><body style="margin:0;color:#fff8ec;font-family:Georgia,serif" onclick="document.documentElement.requestFullscreen()"><div id="c"><div id="t" style="line-height:1.35"></div><div id="r" style="color:#ffb020;font-size:2.4vw;margin-top:2vh"></div></div>');win.document.close();screen()};
+function list(){$("ver").replaceChildren(...Object.keys(VERS).map(k=>new Option(k,k,false,k===ver)))}
+// imported versions: one verse per line, like "Genesis 1:1 In the beginning..." and kept on this computer only
+function parse(t){const out=[];let n=0;for(const l of t.split(/\r?\n/)){const m=l.match(/^(.+?)\s+(\d+):(\d+)\s+(.+)$/);if(!m)continue;const b=ALIAS[m[1].trim().toLowerCase()];if(b===undefined)continue;((out[b]=out[b]||[])[m[2]-1]=out[b][m[2]-1]||[])[m[3]-1]=m[4];n++}return n?out:null}
+const db=new Promise((ok,no)=>{const q=indexedDB.open("pulpit",1);q.onupgradeneeded=()=>q.result.createObjectStore("v");q.onsuccess=()=>ok(q.result);q.onerror=no});
+db.then(d=>{d.transaction("v").objectStore("v").openCursor().onsuccess=e=>{const c=e.target.result;if(c){VERS[c.key]=c.value;list();c.continue()}}}).catch(()=>{});
+$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;const data=parse(await f.text()),name=f.name.replace(/\.txt$/i,"");
+ if(!data){$("status").textContent="No verses found. Each line should look like: John 3:16 text";return}
+ VERS[name]=data;ver=name;list();paint();db.then(d=>d.transaction("v","readwrite").objectStore("v").put(data,name));$("status").textContent=name+" added."};
+$("box").onkeydown=e=>{if(e.key!=="Enter")return;const r=findRef(e.target.value);if(r){show(withRange(r,e.target.value));e.target.value=""}else $("status").textContent="Reference not found. Try John 3:16."};
+addEventListener("keydown",e=>{if(e.key==="Escape")$("clear").onclick();if(e.code==="Space"&&!/INPUT|SELECT|BUTTON|TEXTAREA/.test(e.target.tagName)){e.preventDefault();go(nxt)}});list();paint();
+const nums=(el,n)=>el.replaceChildren(...Array.from({length:n},(_,i)=>new Option(i+1,i+1)));
+const chapters=()=>{nums($("ch"),KJV[+$("bk").value].length);verses()};
+const verses=()=>nums($("vs"),KJV[+$("bk").value][$("ch").value-1].length);
+$("bk").replaceChildren(...NAMES.map((n,i)=>new Option(n,i)));$("bk").onchange=chapters;$("ch").onchange=verses;chapters();
+$("pick").onclick=()=>show({b:+$("bk").value,c:+$("ch").value,v:+$("vs").value});
+document.querySelectorAll(".tabs button").forEach(t=>t.onclick=()=>document.querySelectorAll(".tabs button,.pane").forEach(x=>x.classList.toggle("sel",x===t||x.id===t.dataset.p)));
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))||[]}catch(x){return[]}},keep=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(x){}};
+let plan=load("plan"),msgs=load("msgs");
+const message=(i=0)=>{const slides=$("mb").value.trim().split(/\n\s*\n/);return{msg:true,title:$("mt").value.trim(),text:slides[i]||"",slides,i}};
+function lists(){$("plan").replaceChildren(...plan.map(btn));$("msgs").replaceChildren(...msgs.map(m=>{const b=btn(m);b.onclick=()=>{$("mt").value=m.title;$("mb").value=m.text;nxt=message();paint()};return b}))}
+$("save").onclick=()=>{plan.push({b:+$("bk").value,c:+$("ch").value,v:+$("vs").value});keep("plan",plan);lists();$("status").textContent="Added to the service list."};
+$("wipe").onclick=()=>{plan=[];keep("plan",plan);lists()};
+$("mpre").onclick=()=>{if(message().text){nxt=message();paint()}};$("mlive").onclick=()=>{if(message().text)go(message())};
+$("msave").onclick=()=>{if(!message().text)return;msgs.push(message());keep("msgs",msgs);lists()};
+$("church").value=load("church")[0]||"";$("church").oninput=()=>{keep("church",[$("church").value]);screen()};
+lists();
+let screens=[];
+$("find").onclick=async()=>{if(!window.getScreenDetails){$("status").textContent="Use Chrome or Edge to choose a screen.";return}
+ try{screens=(await getScreenDetails()).screens;$("to").replaceChildren(new Option("Movable window",""),...screens.map((c,i)=>new Option((c.label||"Screen "+(i+1))+(c.isPrimary?" (main)":""),i)));$("status").textContent=screens.length+" screen(s) found. Pick one, then Open screen."}catch(x){$("status").textContent="Allow window management to list your screens."}};
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></html>
